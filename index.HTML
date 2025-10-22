@@ -1,0 +1,549 @@
+
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LifeLine: La Serpiente del Perfil</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilos personalizados para el juego */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a2e; /* Fondo oscuro principal */
+            color: #e4e4e7; /* Texto claro */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        /* Estilo del Canvas (Tablero de juego) */
+        #gameCanvas {
+            border: 4px solid #0f3460;
+            background-color: #0f1c3a;
+            box-shadow: 0 0 30px rgba(0, 52, 96, 0.7);
+            max-width: 100%;
+            height: auto;
+            aspect-ratio: 1 / 1; /* Asegura que siempre sea cuadrado */
+            border-radius: 8px;
+        }
+
+        /* Contenedor principal de la aplicación */
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            max-width: 800px;
+            width: 100%;
+            padding: 20px;
+        }
+
+        /* Estilo de los botones */
+        .btn-action {
+            padding: 10px 20px;
+            background-color: #e94560; /* Color de acento */
+            color: white;
+            font-weight: bold;
+            border-radius: 6px;
+            transition: background-color 0.3s, transform 0.1s;
+        }
+        .btn-action:hover {
+            background-color: #c9334d;
+            transform: translateY(-1px);
+        }
+
+        /* Estilo de las opciones del modal de perfilamiento */
+        .profile-option {
+            background-color: #2e4a6a;
+            border: 2px solid #0f3460;
+            padding: 12px;
+            margin-bottom: 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.2s, border-color 0.2s;
+        }
+
+        .profile-option:hover {
+            background-color: #3b5c85;
+            border-color: #e94560;
+        }
+        
+        /* Modal Overlay */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        /* Modal Content */
+        .modal-content {
+            background-color: #1a1a2e;
+            padding: 30px;
+            border-radius: 12px;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 10px 25px rgba(0, 52, 96, 0.9);
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        /* Estilos de Puntuación */
+        .score-box {
+            background-color: #0f3460;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: 600;
+            min-width: 120px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-container">
+    <h1 class="text-3xl font-extrabold text-center text-indigo-400">LifeLine: La Serpiente del Perfil</h1>
+    <p class="text-center text-sm text-gray-400">Recoge Orbes (clientes), responde preguntas para perfilar, y haz crecer tu 'LifeLine'.</p>
+
+    <!-- Puntuación y Estado -->
+    <div class="flex justify-between items-center p-3 rounded-lg bg-gray-800">
+        <div class="score-box">
+            <div class="text-xs text-gray-400">Puntuación Total</div>
+            <div id="totalScore" class="text-2xl font-bold text-yellow-300">0</div>
+        </div>
+        <div class="score-box">
+            <div class="text-xs text-gray-400">Pericia Perfilamiento</div>
+            <div id="profileScore" class="text-2xl font-bold text-green-400">0</div>
+        </div>
+        <div class="score-box">
+            <div class="text-xs text-gray-400">Velocidad (ms)</div>
+            <div id="speedDisplay" class="text-2xl font-bold text-red-400">150</div>
+        </div>
+    </div>
+
+    <!-- Canvas de Juego -->
+    <canvas id="gameCanvas" width="400" height="400" class="mx-auto"></canvas>
+
+    <!-- Controles de Juego y Mensajes -->
+    <div class="flex flex-col gap-3">
+        <div id="messageBox" class="text-center p-3 rounded-lg bg-purple-900 hidden"></div>
+        <button id="startButton" class="btn-action w-full mt-2">Iniciar Juego / Reintentar (Usa Flechas)</button>
+    </div>
+</div>
+
+<!-- Modal de Perfilamiento (Oculto por defecto) -->
+<div id="profileModal" class="modal-overlay hidden">
+    <div class="modal-content">
+        <h2 class="text-2xl font-bold mb-4 text-pink-400">¡Nuevo Cliente Encontrado!</h2>
+        
+        <div id="scenarioArea" class="bg-gray-700 p-4 rounded-lg mb-4 border-l-4 border-yellow-500">
+            <p class="text-sm font-semibold mb-2 text-gray-300">Escenario de Perfilamiento:</p>
+            <p id="scenarioText" class="text-lg"></p>
+        </div>
+
+        <p class="font-semibold mb-3 text-indigo-300">Pregunta Clave de Perfilación:</p>
+        <p id="questionText" class="text-xl font-bold mb-4"></p>
+
+        <div id="optionsContainer" class="flex flex-col">
+            <!-- Las opciones se inyectan aquí -->
+        </div>
+
+    </div>
+</div>
+
+<script>
+    // Configuración del Juego
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const GRID_SIZE = 20; // Tamaño de cada celda de la cuadrícula
+    const TILE_COUNT = 20; // Número de celdas por lado (20x20)
+    let gameLoop;
+    let snake = [];
+    let food = {}; // El Orbe de Perfilamiento
+    let direction = 'right';
+    let nextDirection = 'right';
+    let initialSpeed = 150;
+    let currentSpeed = initialSpeed;
+    let totalScore = 0;
+    let profileScore = 0;
+    let isGameRunning = false;
+    let isPausedByQuestion = false;
+
+    // Elementos de la UI
+    const totalScoreDisplay = document.getElementById('totalScore');
+    const profileScoreDisplay = document.getElementById('profileScore');
+    const speedDisplay = document.getElementById('speedDisplay');
+    const startButton = document.getElementById('startButton');
+    const messageBox = document.getElementById('messageBox');
+    const profileModal = document.getElementById('profileModal');
+    const scenarioText = document.getElementById('scenarioText');
+    const questionText = document.getElementById('questionText');
+    const optionsContainer = document.getElementById('optionsContainer');
+
+    // --- Base de Datos de Preguntas de Perfilamiento (Simuladas) ---
+    const profilingQuestions = [
+        {
+            category: "A. Dependientes y Legado",
+            scenario: "Conoce a **Ricardo (35)**, casado, dos hijos pequeños (5 y 2 años), trabaja con salario fijo en una multinacional y tiene una hipoteca a 25 años. Su esposa no trabaja actualmente.",
+            question: "¿Cuál es la principal prioridad de cobertura de seguro de vida para Ricardo?",
+            options: [
+                { text: "Un plan de ahorro para su jubilación.", correct: false, reason: "La protección de ingresos para su familia es más urgente que el ahorro." },
+                { text: "Un seguro a término por el monto de su hipoteca y una cobertura adicional por 10 años de salario.", correct: true, reason: "Necesita máxima cobertura por el período de mayor dependencia económica y la hipoteca." },
+                { text: "Un seguro de vida entero con valor en efectivo, ignorando el término.", correct: false, reason: "El costo sería muy alto y la prioridad es proteger la deuda y los ingresos." },
+            ],
+            points: 100
+        },
+        {
+            category: "B. Estabilidad Financiera / Deudas",
+            scenario: "Entrevista a **Laura (45)**, soltera, dueña de una exitosa boutique. No tiene hijos, pero sus padres dependen de su apoyo económico. Acaba de adquirir un préstamo de negocio significativo.",
+            question: "¿Qué riesgo identifica aquí que demanda un seguro de vida?",
+            options: [
+                { text: "Riesgo de una enfermedad grave por la edad.", correct: false, reason: "Si bien existe, el riesgo financiero inmediato es la deuda y la dependencia de sus padres." },
+                { text: "La posible pérdida de ingresos que detendría el apoyo a sus padres y pondría en riesgo el préstamo del negocio.", correct: true, reason: "Su muerte afectaría directamente el flujo de efectivo del negocio (deuda) y el sustento de sus padres." },
+                { text: "La falta de un plan de ahorro a largo plazo.", correct: false, reason: "El seguro es primariamente protección, no ahorro, en este contexto de deuda y dependencia." },
+            ],
+            points: 150
+        },
+        {
+            category: "C. Salud y Estilo de Vida (Riesgo)",
+            scenario: "Perfilando a **Javier (28)**, soltero, sin deudas, trabaja como desarrollador de software (bajo riesgo). Su único pasatiempo es el paracaidismo y el buceo libre (free-diving), ambas actividades de riesgo.",
+            question: "¿Cómo debe el agente enfocar la conversación sobre la prima?",
+            options: [
+                { text: "Asegurar que las actividades de riesgo no afectarán el costo dado que es joven.", correct: false, reason: "Las aseguradoras gravan las actividades de alto riesgo, lo que subirá la prima." },
+                { text: "Enfatizar que la prima será más alta, pero es esencial que sea honesto sobre los pasatiempos para evitar una anulación en caso de siniestro.", correct: true, reason: "La honestidad sobre el riesgo es crucial para la validez de la póliza." },
+                { text: "Sugerir que omita los pasatiempos para conseguir una mejor tarifa.", correct: false, reason: "Esto es fraude y pondría en riesgo la capacidad de pago de la póliza (el peor consejo)." },
+            ],
+            points: 200
+        }
+    ];
+    let currentQuestion = null;
+
+    // --- Inicialización y Bucle del Juego ---
+
+    function initializeGame() {
+        // Reiniciar variables
+        snake = [{ x: 10, y: 10 }];
+        direction = 'right';
+        nextDirection = 'right';
+        currentSpeed = initialSpeed;
+        totalScore = 0;
+        profileScore = 0;
+        isGameRunning = true;
+        isPausedByQuestion = false;
+
+        // Actualizar UI
+        updateScores();
+        messageBox.classList.add('hidden');
+        startButton.textContent = 'Juego En Curso...';
+
+        // Generar el primer alimento
+        placeFood();
+
+        // Iniciar el bucle de juego
+        if (gameLoop) clearInterval(gameLoop);
+        gameLoop = setInterval(gameStep, currentSpeed);
+    }
+
+    function gameStep() {
+        if (!isGameRunning || isPausedByQuestion) return;
+
+        // Mover la serpiente
+        const head = { x: snake[0].x, y: snake[0].y };
+
+        switch (direction) {
+            case 'up': head.y--; break;
+            case 'down': head.y++; break;
+            case 'left': head.x--; break;
+            case 'right': head.x++; break;
+        }
+
+        // Chequear colisiones
+        if (checkCollision(head)) {
+            gameOver();
+            return;
+        }
+
+        // Agregar la nueva cabeza
+        snake.unshift(head);
+
+        // Chequear si comió el Orbe de Perfilamiento
+        if (head.x === food.x && head.y === food.y) {
+            // El juego se pausa para la pregunta
+            isPausedByQuestion = true;
+            showProfilingModal();
+            // La cola NO se quita hasta que se responda correctamente
+        } else {
+            // Si no come, quita la cola (movimiento normal)
+            snake.pop();
+        }
+
+        // Dibujar todo
+        drawGame();
+    }
+
+    function drawGame() {
+        // Limpiar el canvas
+        ctx.fillStyle = '#0f1c3a';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Dibujar el Orbe (Food)
+        ctx.fillStyle = '#e94560'; // Rojo de acento para el Orbe
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = 'rgba(233, 69, 96, 0.8)';
+        ctx.fillRect(food.x * GRID_SIZE, food.y * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+        ctx.shadowBlur = 0; // Resetear sombra para la serpiente
+
+        // Dibujar la Serpiente
+        snake.forEach((segment, index) => {
+            if (index === 0) {
+                // Cabeza (más brillante)
+                ctx.fillStyle = '#89b4f8'; 
+            } else {
+                // Cuerpo
+                ctx.fillStyle = '#0f3460'; 
+            }
+            ctx.strokeStyle = '#2e4a6a'; // Borde
+            ctx.fillRect(segment.x * GRID_SIZE, segment.y * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+            ctx.strokeRect(segment.x * GRID_SIZE, segment.y * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+        });
+    }
+
+    function checkCollision(head) {
+        // Colisión con la pared
+        if (head.x < 0 || head.x >= TILE_COUNT || head.y < 0 || head.y >= TILE_COUNT) {
+            return true;
+        }
+        // Colisión con el cuerpo
+        for (let i = 1; i < snake.length; i++) {
+            if (head.x === snake[i].x && head.y === snake[i].y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function placeFood() {
+        let newFood;
+        do {
+            newFood = {
+                x: Math.floor(Math.random() * TILE_COUNT),
+                y: Math.floor(Math.random() * TILE_COUNT)
+            };
+        } while (snake.some(segment => segment.x === newFood.x && segment.y === newFood.y));
+        food = newFood;
+    }
+
+    function gameOver() {
+        isGameRunning = false;
+        clearInterval(gameLoop);
+        messageBox.textContent = `¡Juego Terminado! Puntuación Total: ${totalScore}. Pericia de Perfilamiento: ${profileScore}.`;
+        messageBox.classList.remove('hidden');
+        startButton.textContent = 'Reintentar Juego';
+    }
+
+    // --- Lógica del Modal de Perfilamiento ---
+
+    function showProfilingModal() {
+        // 1. Seleccionar una pregunta al azar
+        const randomIndex = Math.floor(Math.random() * profilingQuestions.length);
+        currentQuestion = profilingQuestions[randomIndex];
+
+        // 2. Inyectar contenido en el modal
+        scenarioText.textContent = currentQuestion.scenario;
+        questionText.textContent = currentQuestion.question;
+        optionsContainer.innerHTML = ''; // Limpiar opciones anteriores
+
+        // 3. Crear botones de opción
+        currentQuestion.options.forEach((option, index) => {
+            const optionDiv = document.createElement('div');
+            optionDiv.className = 'profile-option';
+            optionDiv.textContent = `Opción ${index + 1}: ${option.text}`;
+            optionDiv.onclick = () => handleAnswer(option.correct, currentQuestion.points);
+            optionsContainer.appendChild(optionDiv);
+        });
+
+        // 4. Mostrar el modal
+        profileModal.classList.remove('hidden');
+    }
+
+    function handleAnswer(isCorrect, points) {
+        // Ocultar el modal y reanudar el juego
+        profileModal.classList.add('hidden');
+        isPausedByQuestion = false;
+        
+        let feedbackMessage = '';
+
+        if (isCorrect) {
+            // Acierto: La serpiente crece y se suman puntos de perfilamiento
+            totalScore += points;
+            profileScore += points;
+            
+            // La serpiente crece al no quitar la cola en gameStep (se ha saltado un pop())
+            
+            // Aumentar ligeramente la velocidad (dificultad progresiva)
+            if (currentSpeed > 50) {
+                 currentSpeed = Math.max(50, currentSpeed - 5);
+            }
+            
+            feedbackMessage = `¡Perfil Correcto! +${points} Pericia. La serpiente crece.`;
+        } else {
+            // Error: No crece y penalización
+            snake.pop(); // Elimina la cabeza recién agregada (la serpiente no crece)
+            
+            // Penalización: Aumento de velocidad más significativo
+            currentSpeed += 10;
+            
+            feedbackMessage = `Perfil Incorrecto. No ganas longitud, y la velocidad aumenta brevemente (+10ms).`;
+        }
+
+        // Actualizar el bucle con la nueva velocidad
+        clearInterval(gameLoop);
+        gameLoop = setInterval(gameStep, currentSpeed);
+
+        // Mostrar retroalimentación breve
+        messageBox.textContent = feedbackMessage;
+        messageBox.classList.remove('hidden');
+        setTimeout(() => messageBox.classList.add('hidden'), 3000);
+
+        // Generar nueva posición para el Orbe
+        placeFood();
+        updateScores();
+    }
+
+    function updateScores() {
+        totalScoreDisplay.textContent = totalScore;
+        profileScoreDisplay.textContent = profileScore;
+        speedDisplay.textContent = currentSpeed;
+    }
+
+    // --- Control de Entrada (Teclado y Touch) ---
+
+    // Adaptar el canvas a su contenedor
+    function resizeCanvas() {
+        const size = Math.min(window.innerWidth - 40, 400); // Max 400px o menos si es móvil
+        canvas.width = size;
+        canvas.height = size;
+        if (isGameRunning) {
+            drawGame();
+        } else {
+             // Dibujar una pantalla de inicio/descanso si el juego no está corriendo
+             ctx.fillStyle = '#0f1c3a';
+             ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    window.onload = function() {
+        resizeCanvas();
+        // Inicializar el canvas en blanco antes de empezar
+        ctx.fillStyle = '#0f1c3a';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    };
+
+
+    document.addEventListener('keydown', (e) => {
+        if (!isGameRunning || isPausedByQuestion) return;
+
+        // Prevenir movimientos inversos instantáneos (ej: 'right' a 'left')
+        switch (e.key) {
+            case 'ArrowUp':
+            case 'w':
+                if (direction !== 'down') nextDirection = 'up';
+                break;
+            case 'ArrowDown':
+            case 's':
+                if (direction !== 'up') nextDirection = 'down';
+                break;
+            case 'ArrowLeft':
+            case 'a':
+                if (direction !== 'right') nextDirection = 'left';
+                break;
+            case 'ArrowRight':
+            case 'd':
+                if (direction !== 'left') nextDirection = 'right';
+                break;
+        }
+        // Aplicar la dirección inmediatamente si no está en cola de espera
+        if (direction !== nextDirection) {
+            direction = nextDirection;
+            // Forzar un paso inmediato para una sensación más responsiva
+            if (isGameRunning && !isPausedByQuestion) {
+                 clearInterval(gameLoop);
+                 gameStep();
+                 gameLoop = setInterval(gameStep, currentSpeed);
+            }
+        }
+    });
+
+    // Eventos de Touch para dispositivos móviles
+    let touchstartX = 0;
+    let touchstartY = 0;
+    let touchendX = 0;
+    let touchendY = 0;
+
+    canvas.addEventListener('touchstart', e => {
+        if (isPausedByQuestion) return;
+        touchstartX = e.changedTouches[0].screenX;
+        touchstartY = e.changedTouches[0].screenY;
+    }, false);
+
+    canvas.addEventListener('touchend', e => {
+        if (isPausedByQuestion) return;
+        touchendX = e.changedTouches[0].screenX;
+        touchendY = e.changedTouches[0].screenY;
+        handleGesture();
+    }, false);
+
+    function handleGesture() {
+        if (!isGameRunning) return;
+
+        const deltaX = touchendX - touchstartX;
+        const deltaY = touchendY - touchstartY;
+        const threshold = 15; // Distancia mínima de swipe
+
+        if (Math.abs(deltaX) > Math.abs(deltaY)) {
+            // Movimiento horizontal
+            if (Math.abs(deltaX) > threshold) {
+                if (deltaX > 0 && direction !== 'left') nextDirection = 'right';
+                else if (deltaX < 0 && direction !== 'right') nextDirection = 'left';
+            }
+        } else {
+            // Movimiento vertical
+            if (Math.abs(deltaY) > threshold) {
+                if (deltaY > 0 && direction !== 'up') nextDirection = 'down';
+                else if (deltaY < 0 && direction !== 'down') nextDirection = 'up';
+            }
+        }
+        
+        // Aplicar la dirección y forzar el paso
+        if (direction !== nextDirection) {
+            direction = nextDirection;
+            if (isGameRunning && !isPausedByQuestion) {
+                 clearInterval(gameLoop);
+                 gameStep();
+                 gameLoop = setInterval(gameStep, currentSpeed);
+            }
+        }
+    }
+
+    // --- Inicio del Juego ---
+    startButton.addEventListener('click', () => {
+        if (!isGameRunning) {
+            initializeGame();
+        }
+    });
+
+</script>
+</body>
+</html>
